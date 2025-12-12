@@ -1,0 +1,132 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id       String  @id @default(uuid()) @db.Uuid
+  username String?
+  email    String  @unique
+  password String
+  role     String? @default("Employer")
+
+  unreadMessagesCount Int   @default(0) @map("unread_messages_count")
+  averageRating Float     @default(0)
+  ratingArray   Int[]     @default([])
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  tasksAsEmployer Task[]        @relation("EmployerTasks")
+  tasksAsWorker   Task[]        @relation("WorkerTasks")
+  applications    Application[]
+  chatsAsUserOne  Chat[]        @relation("ChatUserOne")
+  chatsAsUserTwo  Chat[]        @relation("ChatUserTwo")
+  messages        Message[]
+
+  @@map("users")
+}
+
+model Task {
+  id          Int    @id @default(autoincrement())
+  title       String
+  description String
+  budget      Float
+  finalBudget Float? @map("final_budget")
+
+  category_id Int
+  employer_id String  @db.Uuid
+  worker_id   String? @db.Uuid
+
+  applied_worker_ids String[] @default([]) @map("applied_worker_ids")
+
+  created_at DateTime @default(now())
+
+  location String?
+  deadline DateTime?
+  status   TaskStatus @default(Open)
+
+  category Category @relation(fields: [category_id], references: [id])
+  employer User     @relation("EmployerTasks", fields: [employer_id], references: [id])
+  worker   User?    @relation("WorkerTasks", fields: [worker_id], references: [id])
+
+  applications Application[]
+
+  @@map("tasks")
+}
+
+model Application {
+  id        Int               @id @default(autoincrement())
+  bidAmount Decimal           @map("bid_amount") @db.Decimal
+  message   String?
+  status    ApplicationStatus @default(pending)
+  createdAt DateTime          @default(now()) @map("created_at")
+
+  taskId   Int    @map("task_id")
+  workerId String @map("worker_id") @db.Uuid
+
+  task   Task @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  worker User @relation(fields: [workerId], references: [id], onDelete: Cascade)
+
+  @@unique([taskId, workerId])
+  @@map("applications")
+}
+
+model Category {
+  id      Int     @id
+  name    String
+  iconUrl String? @map("icon_url")
+  nameKey String? @map("name_key")
+  tasks   Task[]
+
+  @@map("categories")
+}
+
+model Chat {
+  id            Int      @id @default(autoincrement())
+  createdAt     DateTime @default(now()) @map("created_at")
+  lastMessageAt DateTime @default(now()) @map("last_message_at")
+
+  userOneId String @map("user_one_id") @db.Uuid
+  userTwoId String @map("user_two_id") @db.Uuid
+
+  userOne  User      @relation("ChatUserOne", fields: [userOneId], references: [id])
+  userTwo  User      @relation("ChatUserTwo", fields: [userTwoId], references: [id])
+  messages Message[]
+
+  @@unique([userOneId, userTwoId])
+  @@map("chats")
+}
+
+model Message {
+  id        Int      @id @default(autoincrement())
+  content   String
+  isRead    Boolean  @default(false) @map("is_read")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  chatId   Int    @map("chat_id")
+  senderId String @map("sender_id") @db.Uuid
+
+  chat   Chat @relation(fields: [chatId], references: [id], onDelete: Cascade)
+  sender User @relation(fields: [senderId], references: [id], onDelete: Cascade)
+
+  @@map("messages")
+}
+
+enum TaskStatus {
+  Open
+  Applied
+  Assigned
+  Completed
+  Cancelled
+}
+
+enum ApplicationStatus {
+  pending
+  accepted
+  rejected
+}
